@@ -9,6 +9,7 @@ from ..memory.retrieval import recall as memory_recall
 from ..utils.llm_client import call_llm
 from ..utils.security_utils import sanitize_for_prompt  # H-07: prompt injection guard
 from .agent_loader import get_agent_identity  # Fase 1: Use DB-based identity loader
+from .platform_skill import get_platform_guidance
 
 # Base prompt template without identity section (identity will be loaded dynamically)
 WRITER_PROMPT_BASE = """<context>
@@ -38,7 +39,9 @@ Key Insight: {summary}
   - Create a magnetic hook in first sentence to grab attention.
   - Ensure every sentence adds tangible value.
   - Prioritize concrete data over vague opinions.
-  - End with a clear and actionable call to action (CTA).
+  - Add a call to action only when it serves the account and the source supports it.
+  - Use platform-specific guidance below where available; it overrides generic hook, CTA, and hashtag defaults.
+{platform_guidance}
   - Language: Italian ONLY.
 </guidelines>
 
@@ -57,25 +60,25 @@ Return ONLY a valid JSON object matching this schema. Do not include markdown co
   "body": "The complete formatted content with paragraphs and line breaks",
   "hooks": ["Alternative hook 1", "Alternative hook 2"],
   "cta": "The final call to action",
-  "hashtags": ["hashtag1", "hashtag2", "hashtag3"]
+  "hashtags": []
 }}
 </output_format>
 
 <example>
 {{
-  "title": "Perché le metriche vanity stanno uccidendo la tua azienda",
-  "body": "Tutti festeggiano i follower. Nessuno festeggia il fatturato.\\n\\nHo visto startup chiudere con 100k follower su Instagram. Il motivo? Non avevano costruito un modello di business, avevano costruito una tribù digitale.\\n\\nEcco i 3 KPI che devi guardare oggi:\\n1. CAC (Cost of Customer Acquisition)\\n2. LTV (Life Time Value)\\n3. Churn Rate\\n\\nLascia i like agli influencer. Costruisci un'azienda vera.",
-  "hooks": ["Hai 100k follower. E stai per fallire.", "Smettila di esultare per i like. Guarda il CAC."],
-  "cta": "Iscriviti alla newsletter per altre analisi.",
-  "hashtags": ["#startup", "#kpi", "#marketing"]
+  "title": "Un criterio per leggere [METRICA]",
+  "body": "Dato verificato dalla fonte: [INSIGHT]. La fonte riporta [DATO] e spiega [MOTIVO].",
+  "hooks": [],
+  "cta": "",
+  "hashtags": []
 }}
 </example>
 """
 
 PLATFORM_LENGTH = {
-    "linkedin": "1200-1500 caratteri, line break frequenti",
+    "linkedin": "Lunghezza flessibile; segui formato e limiti correnti della piattaforma",
     "x": "280 caratteri max (thread se necessario)",
-    "instagram": "caption 500-800 caratteri + suggerimento visuale",
+    "instagram": "Caption coerente con il media specificato; lunghezza flessibile",
     "facebook": "100-250 caratteri, conversazionale",
     "tiktok": "script video 30-60 secondi",
     "blog": "1500-3000 parole, strutturato con H2/H3",
@@ -133,6 +136,7 @@ async def generate_draft(
         platform=platform,
         content_type=content_type,
         length_hint=PLATFORM_LENGTH.get(platform, "medio"),
+        platform_guidance=get_platform_guidance(platform),
     )
 
     raw_res = await call_llm(

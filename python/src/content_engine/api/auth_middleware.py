@@ -33,6 +33,7 @@ _AUTH_CACHE_TTL = int(_os.environ.get("AUTH_CACHE_TTL_SECONDS", "60"))
 # Paths that do NOT require a JWT token
 _PUBLIC_PATHS = {
     "/health",
+    "/health/db",
     "/docs",
     "/openapi.json",
     "/redoc",

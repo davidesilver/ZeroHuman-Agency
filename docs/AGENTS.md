@@ -93,6 +93,8 @@ Return: identity_prompt + "\n\n## Active Skills\n" + skills
 
 The cache is per-process and in-memory. Invalidation happens on TTL expiry (5 minutes). If you update an agent config in the database, the change takes effect within 5 minutes without restart.
 
+For Writer and Adapter requests targeting LinkedIn or Instagram, the runtime also appends the curated channel guidance in `python/src/content_engine/prompts/skills/social_platform_creation.md` after the database identity and skills. Its evidence, platform-scope, and publication boundaries take precedence over generic defaults. See `docs/SOCIAL_SKILL_INTEGRATION.md` for its sources and Creative Production handoff.
+
 ---
 
 ## Database schema

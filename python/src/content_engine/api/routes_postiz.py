@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from ..db import get_db
 from ..services.postiz_client import PostizClient
-from ..services.postiz_publisher import _is_postiz_enabled
+from ..services.postiz_publisher import _is_postiz_enabled, reconcile_publication
 from .routes import _get_brand_id
 
 _logger = logging.getLogger("content_engine.api.postiz")
@@ -117,6 +117,25 @@ class IntegrationUpsertBody(BaseModel):
     postiz_integration_id: str
     postiz_channel_name: str | None = None
     is_active: bool = True
+
+
+class ReconcilePublicationBody(BaseModel):
+    postiz_post_ids: dict[str, str]
+
+
+@router.post("/publish/{draft_id}/reconcile")
+async def reconcile_postiz_publication(
+    draft_id: str,
+    body: ReconcilePublicationBody,
+    request: Request,
+):
+    brand_id = _get_brand_id(request)
+    try:
+        return await reconcile_publication(brand_id, draft_id, body.postiz_post_ids)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "Postiz reconciliation could not be completed") from exc
 
 
 @router.post("/integrations/mine")

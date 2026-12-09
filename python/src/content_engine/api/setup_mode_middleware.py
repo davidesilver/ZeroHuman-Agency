@@ -13,7 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from ..config import settings
 
-_SETUP_REQUIRED_PATHS_EXEMPT = {"/health", "/docs", "/openapi.json", "/redoc"}
+_SETUP_REQUIRED_PATHS_EXEMPT = {"/health", "/health/db", "/docs", "/openapi.json", "/redoc"}
 
 
 class SetupModeMiddleware(BaseHTTPMiddleware):

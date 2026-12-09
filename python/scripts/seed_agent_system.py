@@ -212,7 +212,7 @@ async def seed_agent_skills_for_brands() -> dict:
             "target_agent": "adapter",
             "skill_name": "hashtag_strategy",
             "description": "Apply optimal hashtag strategy per platform",
-            "instructions": "Tailor hashtags: 3-5 on LinkedIn, 15-20 on Instagram, 1-2 on Facebook, 3-5 on TikTok. Mix broad and specific tags naturally.",
+            "instructions": "Use hashtags only when relevant to the target platform and content. For Instagram feed posts and Reels, use at most five relevant tags; fewer or none is fine. Do not treat hashtags as a reach tactic or move excess tags into a first comment. Confirm provider behavior before live dispatch.",
             "priority": "medium",
             "tags": ["hashtags", "platform", "discovery"],
         },

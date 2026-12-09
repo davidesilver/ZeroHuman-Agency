@@ -134,11 +134,7 @@ async def publish_scheduled_posts(brand_id: str) -> dict:
             if result.get("status") == "published":
                 published.append(draft["id"])
             elif result.get("status") == "scheduled_on_platform":
-                # Already on Postiz — mark as published in our DB
-                db.table("content_drafts").update({
-                    "status": "published",
-                }).eq("id", draft["id"]).execute()
-                published.append(draft["id"])
+                logger.info("Draft %s remains scheduled on Postiz", draft["id"])
             else:
                 errors.append({"draft_id": draft["id"], "error": "Unexpected status from Postiz"})
         except Exception as e:

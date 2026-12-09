@@ -55,6 +55,9 @@ python/.venv/
 # Supabase
 supabase/.temp/
 supabase/migrations/
+!supabase/migrations/
+supabase/migrations/*
+!supabase/migrations/20261012164056_draft_publishing_status.sql
 supabase/seed-demo.sql
 
 # Rules

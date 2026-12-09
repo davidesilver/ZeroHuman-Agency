@@ -18,15 +18,15 @@ CLI path for read-only analytics (PrintingPress postiz):
             postiz analytics integration <integrationId> --days 7
   Cache:    SQLite local — analytics polled within 1 h skip network round-trip.
 
-Write operations (create_post, delete_post) always use direct HTTP with
-retry+idempotency keys — CLI caching is counterproductive for writes.
+Write operations always use direct HTTP. Postiz does not document idempotency
+keys, so post creation never retries an ambiguous request.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
-import random
+from datetime import UTC, datetime
 
 import httpx
 
@@ -37,8 +37,9 @@ _logger = logging.getLogger("content_engine.postiz_client")
 _CLI_BINARY_ENV = "PP_POSTIZ_BIN"
 _CLI_BINARY_DEFAULT = "postiz"
 
-_RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
-_MAX_ATTEMPTS = 3
+
+class PostizOutcomeUnknown(RuntimeError):
+    """The request may have reached Postiz; callers must reconcile before retrying."""
 
 # Module-level shared AsyncClient.  Postiz analytics fans out across hundreds
 # of posts per day; one TCP/TLS handshake per call drowned the event loop.
@@ -101,7 +102,7 @@ class PostizClient:
 
     def _headers(self) -> dict[str, str]:
         return {
-            "Authorization": f"Bearer {self.api_key}",
+            "Authorization": self.api_key,
             "Content-Type": "application/json",
         }
 
@@ -142,70 +143,92 @@ class PostizClient:
     async def create_post(
         self,
         *,
-        integration_ids: list[str],
+        integrations: list[dict[str, str]],
         content: str,
         scheduled_at: str | None = None,
-        media_urls: list[str] | None = None,
-        settings_json: dict | None = None,
-        idempotency_key: str | None = None,
-    ) -> dict:
-        """Create a post (publish immediately or schedule).
+        media: list[dict[str, str]] | None = None,
+        settings_by_platform: dict[str, dict] | None = None,
+    ) -> dict | list:
+        """Create or schedule posts using the documented Postiz Public API shape.
 
-        Retries transient 5xx/429 up to 3 attempts with exponential backoff
-        + jitter. Callers MUST pass a stable idempotency_key (e.g. draft_id)
-        so a retry never produces duplicate posts on the platform.
+        This POST is never retried: Postiz does not document idempotency-key
+        support, so a timeout or server error leaves the outcome unknown.
         """
         self._check_config()
+        now = datetime.now(UTC).isoformat()
         body: dict = {
-            "integrations": integration_ids,
-            "posts": [{"content": content}],
+            "type": "schedule" if scheduled_at else "now",
+            "date": scheduled_at or now,
+            "shortLink": False,
+            "tags": [],
+            "posts": [],
         }
-        if scheduled_at:
-            body["date"] = scheduled_at
-        if media_urls:
-            body["posts"][0]["media"] = [{"url": url} for url in media_urls]
-        if settings_json:
-            body["settings"] = settings_json
-
-        headers = self._headers()
-        if idempotency_key:
-            headers["Idempotency-Key"] = idempotency_key
+        for integration in integrations:
+            provider = integration["provider"]
+            body["posts"].append({
+                "integration": {"id": integration["id"]},
+                "value": [{"content": content, "image": media or []}],
+                "settings": (settings_by_platform or {}).get(
+                    provider, {"__type": provider}
+                ),
+            })
 
         c = await get_shared_client()
-        last_exc: Exception | None = None
-        for attempt in range(1, _MAX_ATTEMPTS + 1):
-            try:
-                r = await c.post(
-                    f"{self.api_url}/public/v1/posts",
-                    json=body,
-                    headers=headers,
-                    timeout=60,
-                )
-                if r.status_code in _RETRYABLE_STATUS and attempt < _MAX_ATTEMPTS:
-                    backoff = (2 ** (attempt - 1)) + random.uniform(0, 0.5)
-                    _logger.warning(
-                        "Postiz create_post attempt %d got %d; retrying in %.1fs",
-                        attempt, r.status_code, backoff,
-                    )
-                    await asyncio.sleep(backoff)
-                    continue
-                r.raise_for_status()
-                return r.json()
-            except (httpx.TimeoutException, httpx.TransportError) as e:
-                last_exc = e
-                if attempt < _MAX_ATTEMPTS:
-                    backoff = (2 ** (attempt - 1)) + random.uniform(0, 0.5)
-                    _logger.warning(
-                        "Postiz create_post transport error on attempt %d: %s; retrying in %.1fs",
-                        attempt, e, backoff,
-                    )
-                    await asyncio.sleep(backoff)
-                    continue
-                raise
-        # Should be unreachable, but keep typing honest
-        if last_exc:
-            raise last_exc
-        raise RuntimeError("Postiz create_post failed without exception")
+        try:
+            r = await c.post(
+                f"{self.api_url}/public/v1/posts",
+                json=body,
+                headers=self._headers(),
+                timeout=60,
+            )
+        except httpx.TransportError as exc:
+            raise PostizOutcomeUnknown(
+                "Postiz submission outcome is unknown; reconcile before retrying"
+            ) from exc
+        if r.status_code in {408, 429} or r.status_code >= 500:
+            raise PostizOutcomeUnknown(
+                f"Postiz returned HTTP {r.status_code}; reconcile before retrying"
+            )
+        r.raise_for_status()
+        try:
+            return r.json()
+        except ValueError as exc:
+            raise PostizOutcomeUnknown(
+                "Postiz returned an unreadable response; reconcile before retrying"
+            ) from exc
+
+    async def upload_from_url(self, url: str) -> dict[str, str]:
+        """Import a public media URL into Postiz's media library."""
+        self._check_config()
+        c = await get_shared_client()
+        r = await c.post(
+            f"{self.api_url}/public/v1/upload-from-url",
+            json={"url": url},
+            headers=self._headers(),
+            timeout=60,
+        )
+        r.raise_for_status()
+        data = r.json()
+        if not isinstance(data, dict) or not data.get("id") or not data.get("path"):
+            raise RuntimeError("Postiz media upload returned an incomplete receipt")
+        return {"id": str(data["id"]), "path": str(data["path"])}
+
+    async def list_posts(self, *, start_date: str, end_date: str) -> list[dict]:
+        """List remote posts within a range for explicit publication reconciliation."""
+        self._check_config()
+        c = await get_shared_client()
+        r = await c.get(
+            f"{self.api_url}/public/v1/posts",
+            params={"startDate": start_date, "endDate": end_date},
+            headers=self._headers(),
+            timeout=30,
+        )
+        r.raise_for_status()
+        data = r.json()
+        posts = data.get("posts") if isinstance(data, dict) else data
+        if not isinstance(posts, list):
+            raise RuntimeError("Postiz posts response has an unexpected shape")
+        return posts
 
     async def delete_post(self, post_id: str) -> dict:
         """Delete a post from Postiz."""

@@ -65,3 +65,17 @@ Strong success criteria let you loop independently. Weak criteria like "make it 
 ---
 
 These guidelines are working if there are fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions happen before implementation rather than after mistakes.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues on `davidesilver/ZeroHuman-Agency` via `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Standard 5-label triage vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout. See `docs/agents/domain.md`.

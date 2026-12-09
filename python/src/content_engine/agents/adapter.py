@@ -7,6 +7,7 @@ import json
 from ..db import get_db
 from ..utils.llm_client import call_llm
 from .agent_loader import get_agent_identity  # Fase 1: Use DB-based identity loader
+from .platform_skill import get_platform_guidance
 
 # Base prompt template without identity section (identity will be loaded dynamically)
 ADAPTER_PROMPT_BASE = """<context>
@@ -31,6 +32,8 @@ Title: {title}
 - Drastically change to format, flow, and structure to match to {target_platform}.
 - Maintain of {tone_hint} voice.
 - Output to content body in Italian.
+- Use the target platform guidance below where available; it overrides generic hook, CTA, and hashtag defaults.
+{platform_guidance}
 </guidelines>
 
 <verification>
@@ -59,9 +62,9 @@ Return ONLY a valid JSON object matching this schema. Do not include markdown co
 """
 
 PLATFORM_RULES = {
-    "linkedin": "Max 3000 char (ideale 1200-1500). Line break frequenti. Tono professionale ma accessibile. Hook forte in prima riga (pre-\"vedi altro\"). Emoji moderate.",
+    "linkedin": "Tono professionale e accessibile. Apri con il valore concreto dell’insight; usa paragrafi leggibili e formato adatto al contenuto.",
     "x": "Max 280 char per tweet. Thread se necessario (max 10). Primo tweet deve funzionare standalone. Tono diretto e pungente. Emoji come \"bullet point\". Retweet-friendly frasi. Max 2 hashtag.",
-    "instagram": "Caption max 2200 char. Caption + suggerimento immagine/carousel. Hashtag nel primo commento, non nella caption. 15-20 hashtag misti (5 ampi, 10 di nicchia, 5 branded). Suggerisci \"salva questo post\" per metriche.",
+    "instagram": "Caption coerente con il media specificato. Hashtag opzionali e pertinenti; usa le note di piattaforma aggiornate.",
     "facebook": "Ideale 100-250 char. Breve e conversazionale. Domanda finale per stimolare commenti. Nessun hashtag o massimo 1-2. Adatto a condivisione.",
     "tiktok": "Caption 2200 char. Script video + caption. Hook nei primi 3 secondi. Tono energico e visuale. Hashtag nel caption (3-5). Trending sounds.",
     "blog": "1500-3000 parole. Strutturato con H2/H3. SEO-friendly. Intro con hook, conclusione con CTA. Internal linking. Immagini inline o in blocco.",
@@ -110,6 +113,7 @@ async def adapt_content(
             title=draft_data.get("title", ""),
             body=draft_data.get("body", ""),
             platform_rules=PLATFORM_RULES.get(target, ""),
+            platform_guidance=get_platform_guidance(target),
         )
 
         raw_res = await call_llm(

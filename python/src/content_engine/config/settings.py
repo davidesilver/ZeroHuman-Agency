@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     pexels_api_key: str = ""
     postiz_api_key: str = ""
-    postiz_base_url: str = ""
+    postiz_api_url: str = ""
+    postiz_mode: Literal["disabled", "self_hosted", "cloud"] = "disabled"
     context7_mcp_url: str = "https://mcp.context7.com/mcp"
     # Postiz MCP sidecar (antoniolg/postiz-mcp) — optional, for stateful publishing
     # Start with: npx @antoniolg/postiz-mcp  (uses POSTIZ_API_KEY + POSTIZ_BASE_URL)

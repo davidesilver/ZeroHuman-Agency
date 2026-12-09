@@ -92,6 +92,8 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'draft_status')
   );
 END IF; END $$;
 
+ALTER TYPE public.draft_status ADD VALUE IF NOT EXISTS 'publishing';
+
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'god_verdict') THEN
   CREATE TYPE god_verdict AS ENUM ('pass', 'needs_revision', 'reject');
 END IF; END $$;
